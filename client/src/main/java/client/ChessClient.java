@@ -49,7 +49,12 @@ public class ChessClient implements ServerMessageObserver {
 
     public boolean userIsPlayer() {
         if (currentGame!=null&&username!=null) {
-            return currentGame.whiteUsername().equals(username) || currentGame.blackUsername().equals(username);
+            if ((currentGame.whiteUsername()!=null)&&currentGame.whiteUsername().equals(username)) {
+                return true;
+            }
+            if ((currentGame.blackUsername()!=null)&&currentGame.blackUsername().equals(username)) {
+                return true;
+            }
         }
         return false;
     }

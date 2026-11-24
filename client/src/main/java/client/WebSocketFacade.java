@@ -70,5 +70,10 @@ public class WebSocketFacade extends Endpoint {
         sendRequest(leaveCommand);
     }
 
+    public void sendResignRequest(String authToken, int gameId) {
+        UserGameCommand resignCommand = new UserGameCommand(UserGameCommand.CommandType.RESIGN, authToken, gameId);
+        sendRequest(resignCommand);
+    }
+
 
 }

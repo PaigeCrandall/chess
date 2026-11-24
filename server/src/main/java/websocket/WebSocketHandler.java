@@ -37,6 +37,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
             switch(userCommand.getCommandType()) {
                 case UserGameCommand.CommandType.CONNECT: connectUser(userCommand, ctx.session); break;
                 case UserGameCommand.CommandType.LEAVE: removeUserFromGame(userCommand, ctx.session); break;
+                case UserGameCommand.CommandType.RESIGN: resignPlayer(userCommand, ctx.session);
             }
         } catch (UnauthorizedException e) {
             System.out.println("Error: Unauthorized " + e);
@@ -113,7 +114,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         // remove player from the game
         if (!userConnection.role().equals(UserConnection.Role.OBSERVER)) {
             GameData gameToLeave = dataAccess.getGame(command.getGameID());
-            GameData updatedGame = getUpdatedGame(gameToLeave, userConnection);
+            GameData updatedGame = getUpdatedGameAfterLeave(gameToLeave, userConnection);
             dataAccess.updateGame(updatedGame);
         }
 
@@ -127,7 +128,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
 
 
     @NotNull
-    private static GameData getUpdatedGame(GameData gameToLeave, UserConnection userConnection) {
+    private static GameData getUpdatedGameAfterLeave(GameData gameToLeave, UserConnection userConnection) {
         String newWhiteUsername = gameToLeave.whiteUsername();
         String newBlackUsername = gameToLeave.blackUsername();
         if (userConnection.role().equals(UserConnection.Role.BLACK_PLAYER)) {
@@ -143,6 +144,36 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
                 gameToLeave.gameName(),
                 gameToLeave.game(),
                 gameToLeave.winner()
+        );
+    }
+
+    public void resignPlayer(UserGameCommand command, Session session) throws Exception {
+        checkUserPermissions(command);
+
+        // update the game to mark it as finished and mark the winner as the player who did not resign
+        UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
+        GameData gameToLoose = dataAccess.getGame(command.getGameID());
+        GameData newGame = getUpdatedGameAfterResign(gameToLoose, userConnection);
+        dataAccess.updateGame(newGame);
+
+        // send notification to all the players
+        String message = userConnection.username() + " has resigned! " + newGame.winner() + " has won the game!";
+        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+        userConnections.broadcast(command.getGameID(), List.of(), notification);
+    }
+
+    private static GameData getUpdatedGameAfterResign(GameData gameToLoose, UserConnection userConnection) {
+        String winner = gameToLoose.blackUsername();
+        if (userConnection.role()==UserConnection.Role.BLACK_PLAYER) {
+            winner = gameToLoose.whiteUsername();
+        }
+        return new GameData(
+                gameToLoose.gameID(),
+                gameToLoose.whiteUsername(),
+                gameToLoose.blackUsername(),
+                gameToLoose.gameName(),
+                gameToLoose.game(),
+                winner
         );
     }
 }
