@@ -1,6 +1,7 @@
 package websocket;
 
 import com.google.gson.Gson;
+import exceptions.DataAccessException;
 import org.eclipse.jetty.websocket.api.Session;
 import websocket.messages.ServerMessage;
 
@@ -30,13 +31,13 @@ public class InterestedPartiesManager {
         return false;
     }
 
-    public UserConnection getConnection(int gameId, String username) {
+    public UserConnection getConnection(int gameId, String username) throws DataAccessException {
         for(UserConnection connection : connections.get(gameId)) {
             if (connection.username().equals(username)) {
                 return connection;
             }
         }
-        return null;
+        throw new DataAccessException("There is a problem finding your connection.");
     }
 
     public List<UserConnection> getConnectionsForGame(int gameId) {

@@ -1,12 +1,9 @@
 package websocket;
 
-import chess.ChessGame;
-import chess.ChessMove;
-import chess.ChessPosition;
+import chess.*;
 import com.google.gson.Gson;
 import dataaccess.DataAccess;
-import exceptions.DataAccessException;
-import exceptions.UnauthorizedException;
+import exceptions.*;
 import io.javalin.websocket.*;
 import model.GameData;
 import org.eclipse.jetty.websocket.api.Session;
@@ -21,6 +18,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
     private final InterestedPartiesManager userConnections = new InterestedPartiesManager();
 
     DataAccess dataAccess;
+
     public WebSocketHandler(DataAccess dataAccessImplementation) {
         this.dataAccess = dataAccessImplementation;
     }
@@ -37,16 +35,22 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         UserGameCommand userCommand = new Gson().fromJson(jsonCommand, UserGameCommand.class);
 //        System.out.println(ctx.message());
         try {
-            switch(userCommand.getCommandType()) {
-                case UserGameCommand.CommandType.CONNECT: connectUser(userCommand, ctx.session); break;
-                case UserGameCommand.CommandType.LEAVE: removeUserFromGame(userCommand, ctx.session); break;
-                case UserGameCommand.CommandType.RESIGN: resignPlayer(userCommand, ctx.session); break;
-                case UserGameCommand.CommandType.MAKE_MOVE: movePiece(userCommand, ctx.session); break;
+            switch (userCommand.getCommandType()) {
+                case UserGameCommand.CommandType.CONNECT:
+                    connectUser(userCommand, ctx.session);
+                    break;
+                case UserGameCommand.CommandType.LEAVE:
+                    removeUserFromGame(userCommand, ctx.session);
+                    break;
+                case UserGameCommand.CommandType.RESIGN:
+                    resignPlayer(userCommand, ctx.session);
+                    break;
+                case UserGameCommand.CommandType.MAKE_MOVE:
+                    movePiece(userCommand, ctx.session);
+                    break;
             }
-        } catch (UnauthorizedException e) {
-            System.out.println("Error: " + e);
-        } catch (Exception e) {
-            System.out.println("Error sending message back from server " + e);
+        } catch (IOException e) {
+            handleBrokenConnection(userCommand, ctx.session);
         }
     }
 
@@ -54,6 +58,21 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
     public void handleClose(@NotNull WsCloseContext ctx) {
         System.out.println("Websocket closed");
     }
+
+    public void handleBrokenConnection(UserGameCommand userCommand, Session session) {
+        System.out.println("Error: Client disconnected unexpectedly.");
+        try {
+            UserConnection userConnection = userConnections.getConnection(userCommand.getGameID(), "Username");
+            userConnections.remove(userCommand.getGameID(), userConnection);
+        } catch(DataAccessException e) {
+            System.out.println("Error: The user connection could not be found.");
+        } finally {
+            if (session.isOpen()) {
+                session.close();
+            }
+        }
+    }
+
 
     public UserConnection formatUserConnection(UserGameCommand command, Session session) throws DataAccessException {
         String username = dataAccess.getAuthData(command.getAuthToken()).username();
@@ -77,55 +96,74 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         userToSendTo.send(loadGame);
     }
 
-    public void checkUserPermissions(UserGameCommand command) throws Exception {
-        if ((dataAccess.getAuthData(command.getAuthToken())==null)||(dataAccess.getGame(command.getGameID())==null)) {
-            throw new UnauthorizedException("unauthorized");
+    public void sendError(Session session, String message) throws IOException {
+        ServerMessage errorMessage = new ServerMessage(ServerMessage.ServerMessageType.ERROR, message);
+        String jsonError = new Gson().toJson(errorMessage);
+        session.getRemote().sendString(jsonError);
+    }
+
+    public void checkUserPermissions(UserGameCommand command) throws UnauthorizedException, DataAccessException {
+        if ((dataAccess.getAuthData(command.getAuthToken())==null)) {
+            throw new UnauthorizedException("Invalid authorization. Please log in to continue");
+        }
+        else if (dataAccess.getGame(command.getGameID())==null) {
+            throw new DataAccessException("This game does not exist.");
         }
     }
 
-    public void connectUser(UserGameCommand command, Session session) throws Exception {
-        checkUserPermissions(command);
+    public void connectUser(UserGameCommand command, Session session) throws IOException {
+        try {
+            checkUserPermissions(command);
 
-        // add user to connections
-        UserConnection userConnection = formatUserConnection(command, session);
+            // add user to connections
+            UserConnection userConnection = formatUserConnection(command, session);
 
-        // send notification to all the other players and observers
-        List<UserConnection> excludeSender = List.of(userConnection);
-        String message = userConnection.username() + " has joined the game as a " + userConnection.role().name().toLowerCase();
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-        userConnections.broadcast(command.getGameID(), excludeSender, notification);
+            // send notification to all the other players and observers
+            List<UserConnection> excludeSender = List.of(userConnection);
+            String message = userConnection.username() + " has joined the game as a " + userConnection.role().name().toLowerCase();
+            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+            userConnections.broadcast(command.getGameID(), excludeSender, notification);
 
-        // send load game to the player
-        sendLoadGame(userConnection, command.getGameID());
+            // send load game to the player
+            sendLoadGame(userConnection, command.getGameID());
+
+        } catch (UnauthorizedException | DataAccessException e) {
+            sendError(session, e.getMessage());
+        }
     }
 
-    public void removeUserFromGame(UserGameCommand command, Session session) throws Exception {
-        checkUserPermissions(command);
-        if (!userConnections.contains(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username())) {
-            throw new UnauthorizedException("the user is not in the game, so they cannot be removed from it.");
-        }
+    public void removeUserFromGame(UserGameCommand command, Session session) throws IOException {
+        try {
+            checkUserPermissions(command);
+            if (!userConnections.contains(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username())) {
+                throw new UnauthorizedException("The user is not in the game, so they cannot be removed from it.");
+            }
 
-        // get the user's connection
-        UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
+            // get the user's connection
+            UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
 
-        // send notification to all the other players and observers
-        List<UserConnection> excludeSender = List.of(userConnection);
-        String message = userConnection.username() + " has left the game.";
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-        userConnections.broadcast(command.getGameID(), excludeSender, notification);
+            // send notification to all the other players and observers
+            List<UserConnection> excludeSender = List.of(userConnection);
+            String message = userConnection.username() + " has left the game.";
+            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+            userConnections.broadcast(command.getGameID(), excludeSender, notification);
 
-        // remove player from the game
-        if (!userConnection.role().equals(UserConnection.Role.OBSERVER)) {
-            GameData gameToLeave = dataAccess.getGame(command.getGameID());
-            GameData updatedGame = getUpdatedGameAfterLeave(gameToLeave, userConnection);
-            dataAccess.updateGame(updatedGame);
-        }
+            // remove player from the game
+            if (!userConnection.role().equals(UserConnection.Role.OBSERVER)) {
+                GameData gameToLeave = dataAccess.getGame(command.getGameID());
+                GameData updatedGame = getUpdatedGameAfterLeave(gameToLeave, userConnection);
+                dataAccess.updateGame(updatedGame);
+            }
 
-        // remove the user from the connections
-        userConnections.remove(command.getGameID(), userConnection);
+            // remove the user from the connections
+            userConnections.remove(command.getGameID(), userConnection);
 
-        if (session.isOpen()) {
-            session.close();
+            if (session.isOpen()) {
+                session.close();
+            }
+
+        } catch (UnauthorizedException | DataAccessException e) {
+            sendError(session, e.getMessage());
         }
     }
 
@@ -150,29 +188,33 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         );
     }
 
-    public void resignPlayer(UserGameCommand command, Session session) throws Exception {
-        checkUserPermissions(command);
+    public void resignPlayer(UserGameCommand command, Session session) throws IOException {
+        try {
+            checkUserPermissions(command);
 
-        // update the game to mark it as finished and mark the winner as the player who did not resign
-        UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
+            // update the game to mark it as finished and mark the winner as the player who did not resign
+            UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
 
-        GameData gameToLoose = dataAccess.getGame(command.getGameID());
-        GameData newGame = getUpdatedGameAfterResign(gameToLoose, userConnection);
-        dataAccess.updateGame(newGame);
-        System.out.println("Game to loose: " + gameToLoose);
-        System.out.println("New game: " + newGame);
-        System.out.println("Database game: " + dataAccess.getGame(command.getGameID()));
+            GameData gameToLoose = dataAccess.getGame(command.getGameID());
+            GameData newGame = getUpdatedGameAfterResign(gameToLoose, userConnection);
+            dataAccess.updateGame(newGame);
+            System.out.println("Game to loose: " + gameToLoose);
+            System.out.println("New game: " + newGame);
+            System.out.println("Database game: " + dataAccess.getGame(command.getGameID()));
 
-        // send a load game to all the players
-        for (UserConnection clientConnection : userConnections.getConnectionsForGame(command.getGameID())) {
-            sendLoadGame(clientConnection, command.getGameID());
+            // send a load game to all the players
+            for (UserConnection clientConnection : userConnections.getConnectionsForGame(command.getGameID())) {
+                sendLoadGame(clientConnection, command.getGameID());
+            }
+
+            // send notification to all the players
+            String message = (userConnection.username() + " has resigned! " +
+                    (newGame.winner() != null ? newGame.winner() : "The Little Man Who Wasn't There") + " has won the game!");
+            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+            userConnections.broadcast(command.getGameID(), List.of(), notification);
+        } catch (DataAccessException | UnauthorizedException e) {
+            sendError(session, e.getMessage());
         }
-
-        // send notification to all the players
-        String message = (userConnection.username() + " has resigned! " +
-                (newGame.winner()!=null?newGame.winner():"The Little Man Who Wasn't There") + " has won the game!");
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-        userConnections.broadcast(command.getGameID(), List.of(), notification);
     }
 
     private static GameData getUpdatedGameAfterResign(GameData gameToLoose, UserConnection userConnection) {
@@ -195,63 +237,70 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         ChessPosition start = move.getStartPosition();
         ChessPosition end = move.getEndPosition();
         int startRow = start.getRow();
-        String startColumn = String.valueOf((char) ('h' - start.getColumn() + 1));
-        String endColumn = String.valueOf((char) ('h' - end.getColumn() + 1));
-        if (color==ChessGame.TeamColor.BLACK) {
-            startColumn = String.valueOf((char) ('a' + start.getColumn() - 1));
-            endColumn = String.valueOf((char) ('a' + end.getColumn() - 1));
-        }
+        String startColumn = String.valueOf((char) ('a' + start.getColumn() - 1));
+        String endColumn = String.valueOf((char) ('a' + end.getColumn() - 1));
         int endRow = end.getRow();
         return "from " + startColumn + startRow + " to " + endColumn + endRow;
     }
 
-    public void movePiece(UserGameCommand moveCommand, Session session)  throws Exception {
-        // make sure the game exists and the player has a valid auth token
-        checkUserPermissions(moveCommand);
-        UserConnection userConnection = userConnections.getConnection(moveCommand.getGameID(), dataAccess.getAuthData(moveCommand.getAuthToken()).username());
+    public void movePiece(UserGameCommand moveCommand, Session session) throws IOException {
+        try {
+            // make sure the game exists and the player has a valid auth token
+            checkUserPermissions(moveCommand);
+            UserConnection userConnection = userConnections.getConnection(moveCommand.getGameID(), dataAccess.getAuthData(moveCommand.getAuthToken()).username());
+            // get the game we're working on
+            GameData gameData = dataAccess.getGame(moveCommand.getGameID());
+            ChessGame chessGame = gameData.game();
 
-        // get the game we're working on
-        ChessMove move = moveCommand.getMove();
-        GameData gameData = dataAccess.getGame(moveCommand.getGameID());
-        if (gameData.winner()!=null) {
-            throw new UnauthorizedException("The game is already over. You cannot move a piece.");
+            // make sure the game is not over
+            if (gameData.winner() != null) {
+                sendError(session, "Error: The game is already over; you cannot move a piece.");
+                return;
+            }
+            // make sure the player is a player (not an observer)
+            if (userConnection.role()==UserConnection.Role.OBSERVER) {
+                sendError(session, "Error: An observer cannot move a piece.");
+                return;
+            }
+            // make sure it's their turn
+            ChessGame.TeamColor teamTurn = chessGame.getTeamTurn();
+            if ((userConnection.role()==UserConnection.Role.WHITE_PLAYER&&teamTurn!= ChessGame.TeamColor.WHITE) ||
+                    (userConnection.role()==UserConnection.Role.BLACK_PLAYER&&teamTurn!= ChessGame.TeamColor.BLACK)) {
+                sendError(session, "Error: It is not your turn.");
+                return;
+            }
+
+            // move the piece
+            chessGame.makeMove(moveCommand.getMove());
+            dataAccess.updateGame(new GameData(
+                    gameData.gameID(),
+                    gameData.whiteUsername(),
+                    gameData.blackUsername(),
+                    gameData.gameName(),
+                    chessGame
+            ));
+
+            // send a notification to other clients that a move was made
+            List<UserConnection> excludeSender = List.of(userConnection);
+            String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(moveCommand.getMove(), chessGame.getTeamTurn());
+            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+            userConnections.broadcast(moveCommand.getGameID(), excludeSender, notification);
+
+            // send a load game to all clients
+            for (UserConnection clientConnection : userConnections.getConnectionsForGame(moveCommand.getGameID())) {
+                sendLoadGame(clientConnection, moveCommand.getGameID());
+            }
+
+            // If move resulted in a check, stalemate, or checkmate, send a notification
+            notifyAboutChecks(moveCommand.getGameID(), chessGame);
+
+        } catch (UnauthorizedException | DataAccessException | InvalidMoveException e) {
+            sendError(session, e.getMessage());
         }
-        ChessGame chessGame = gameData.game();
+    }
 
-        // make sure the player is a player (not an observer) and that it is their turn
-        UserConnection.Role playerRole = userConnection.role();
+    private void notifyAboutChecks(int gameID, ChessGame chessGame) throws IOException {
         ChessGame.TeamColor teamTurn = chessGame.getTeamTurn();
-
-        if (playerRole==UserConnection.Role.OBSERVER) {
-            throw new UnauthorizedException("An observer cannot move a piece.");
-        }
-        else if ((playerRole==UserConnection.Role.WHITE_PLAYER&&teamTurn!=ChessGame.TeamColor.WHITE)||
-                playerRole==UserConnection.Role.BLACK_PLAYER&&teamTurn!=ChessGame.TeamColor.BLACK) {
-                throw new UnauthorizedException("It is not your turn to move a piece");
-        }
-
-        // move the piece
-        chessGame.makeMove(move);
-        dataAccess.updateGame(new GameData(
-                gameData.gameID(),
-                gameData.whiteUsername(),
-                gameData.blackUsername(),
-                gameData.gameName(),
-                chessGame
-        ));
-
-        // send a notification to other clients that a move was made
-        List<UserConnection> excludeSender = List.of(userConnection);
-        String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(move, teamTurn);
-        ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-        userConnections.broadcast(moveCommand.getGameID(), excludeSender, notification);
-
-        // send a load game to all clients
-        for (UserConnection clientConnection : userConnections.getConnectionsForGame(moveCommand.getGameID())) {
-            sendLoadGame(clientConnection, moveCommand.getGameID());
-        }
-
-        // TODO: if move resulted in a check, stalemate, or checkmate, send a notification
         ChessGame.TeamColor oppositeTeamTurn = (chessGame.getTeamTurn()==ChessGame.TeamColor.WHITE?ChessGame.TeamColor.BLACK:ChessGame.TeamColor.WHITE);
         String checkStatusMessage = null;
         if (chessGame.isInCheckmate(teamTurn)) {
@@ -274,9 +323,8 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         }
         if (checkStatusMessage!=null) {
             ServerMessage checkStatusNotification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, checkStatusMessage);
-            userConnections.broadcast(moveCommand.getGameID(), List.of(), checkStatusNotification);
+            userConnections.broadcast(gameID, List.of(), checkStatusNotification);
         }
-
     }
 
 }

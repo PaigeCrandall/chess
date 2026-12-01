@@ -4,6 +4,7 @@ import chess.*;
 import dataaccess.sql.DatabaseManager;
 import dataaccess.sql.SqlDataAccess;
 import exceptions.DataAccessException;
+import exceptions.InvalidMoveException;
 import model.*;
 import org.junit.jupiter.api.*;
 
@@ -188,7 +189,7 @@ public class DataAccessTests {
         catch (DataAccessException e) {
             System.out.println("DataAccessException e = " + e);
         }
-        catch (chess.InvalidMoveException e) {
+        catch (InvalidMoveException e) {
             System.out.println("InvalidMoveException e = " + e);
         }
     }

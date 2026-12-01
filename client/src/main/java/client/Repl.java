@@ -27,7 +27,7 @@ public class Repl {
         ) || (words.length > 2)
                 || ((words[0].equals("move")||words[0].equals("highlight")) && (words.length < 2))
         ) {
-            outStream.println(SET_TEXT_COLOR_RED + String.join(" ", words) + " is not a valid command."); client.help();
+            outStream.println(SET_TEXT_COLOR_RED + "Error: " + String.join(" ", words) + " is not a valid command.");
             return true;
         }
         return false;

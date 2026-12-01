@@ -70,9 +70,7 @@ public class GameService {
             playerBlack = username;
         }
         GameData updatedGame = new GameData(gameToJoin.gameID(), playerWhite, playerBlack, gameToJoin.gameName(), new ChessGame(), gameToJoin.winner());
-        System.out.println("joined game: " + updatedGame);
         dataAccess.updateGame(updatedGame);
-        System.out.println("joined game in db: " + dataAccess.getGame(updatedGame.gameID()));
     }
 
 }

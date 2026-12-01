@@ -50,7 +50,7 @@ public class ServerMessage {
         return this.message;
     }
 
-    public String getErrorMessageMessage() {
+    public String getServerError() {
         return this.errorMessage;
     }
 

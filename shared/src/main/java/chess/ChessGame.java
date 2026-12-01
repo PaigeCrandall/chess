@@ -1,5 +1,7 @@
 package chess;
 
+import exceptions.InvalidMoveException;
+
 import java.util.Collection;
 import java.util.Objects;
 
@@ -140,17 +142,17 @@ public class ChessGame {
 
         // case 0: there is no piece to move
         if (board.getPiece(start) == null) {
-            throw new InvalidMoveException("there is no piece at " + start + " to move");
+            throw new InvalidMoveException("Error: there is no piece in that square to move.");
         }
 
         // case 1: it is not this team's turn
         if (board.getPiece(start).getTeamColor()!=team) {
-            throw new InvalidMoveException("it is not this player's turn. " + team + " must make the next move.");
+            throw new InvalidMoveException("Error: it is " + team.name().toLowerCase() + "'s turn to move'.");
         }
 
-        // case 3: it is not in the list of valid moves
+        // case 2: it is not in the list of valid moves
         if (!isInValidMovesList(move)) {
-            throw new InvalidMoveException(move + " is not a valid move");
+            throw new InvalidMoveException("Error: invalid move");
         }
     }
 

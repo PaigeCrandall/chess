@@ -236,7 +236,7 @@ public class ChessClient implements ServerMessageObserver {
                 int userFriendlyId = 1;
                 for (GameData game : games) {
                     listedGames.add(game);
-                    outStream.println(SET_TEXT_COLOR_WHITE + userFriendlyId + ". " +
+                    outStream.print(SET_TEXT_COLOR_WHITE + userFriendlyId + ". " +
                             SET_TEXT_COLOR_BLUE + game.gameName());
                     if (game.winner()==null) {
                         outStream.println(SET_TEXT_COLOR_WHITE +
@@ -293,9 +293,6 @@ public class ChessClient implements ServerMessageObserver {
     public ChessPosition parseTwoLetterStringCommands(String positions) {
         int row = Character.getNumericValue(positions.charAt(1));
         int column = (positions.charAt(0) - 'a' + 1);;
-        if (color==ChessGame.TeamColor.WHITE) {
-            column = 9-column;
-        }
         return new ChessPosition(row, column);
     }
 
@@ -445,7 +442,7 @@ public class ChessClient implements ServerMessageObserver {
             if (message.getServerMessageType() == ServerMessage.ServerMessageType.NOTIFICATION) {
                 outStream.println(SET_TEXT_COLOR_BLUE + SET_TEXT_ITALIC + message.getServerMessage());
             } else if (message.getServerMessageType() == ServerMessage.ServerMessageType.ERROR) {
-                outStream.println(SET_TEXT_COLOR_RED + SET_TEXT_ITALIC + message.getServerMessage());
+                outStream.println(SET_TEXT_COLOR_RED + SET_TEXT_ITALIC + message.getServerError());
             } else if (message.getServerMessageType() == ServerMessage.ServerMessageType.LOAD_GAME) {
                 currentGame = message.getGame();
                 printChessBoard();
