@@ -175,11 +175,10 @@ public class ChessGame {
      * @param move chess move to perform
      * @throws InvalidMoveException if move is invalid
      */
-    public ChessGame makeMove(ChessMove move) throws InvalidMoveException {
+    public void makeMove(ChessMove move) throws InvalidMoveException {
         checkMoveValidity(move);
         movePiece(move);
         switchTeamTurn(team);
-        return this;
     }
 
     public boolean pieceCanKillKing(ChessPosition kingPosition, ChessPosition squareToCheck, TeamColor teamColor) {

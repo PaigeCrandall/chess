@@ -237,13 +237,18 @@ public class ChessClient implements ServerMessageObserver {
                 for (GameData game : games) {
                     listedGames.add(game);
                     outStream.println(SET_TEXT_COLOR_WHITE + userFriendlyId + ". " +
-                            SET_TEXT_COLOR_BLUE + game.gameName() + SET_TEXT_COLOR_WHITE +
-                            "   white player: " + SET_TEXT_COLOR_MAGENTA + (game.whiteUsername()!=null?game.whiteUsername():"none")
-                            + SET_TEXT_COLOR_WHITE +
-                            "   black player: " + SET_TEXT_COLOR_MAGENTA + (game.blackUsername()!=null?game.blackUsername():"none")
-                    );
+                            SET_TEXT_COLOR_BLUE + game.gameName());
+                    if (game.winner()==null) {
+                        outStream.println(SET_TEXT_COLOR_WHITE +
+                                "   white player: " + SET_TEXT_COLOR_MAGENTA + (game.whiteUsername() != null ? game.whiteUsername() : "none")
+                                + SET_TEXT_COLOR_WHITE +
+                                "   black player: " + SET_TEXT_COLOR_MAGENTA + (game.blackUsername() != null ? game.blackUsername() : "none")
+                        );
+                    } else {
+                        outStream.println(SET_TEXT_COLOR_RED + "   Completed Game   "
+                                + SET_TEXT_COLOR_LIGHT_GREY + "Winner: " + game.winner());
+                    }
                     resetColors();
-
                     userFriendlyId++;
                 }
             }

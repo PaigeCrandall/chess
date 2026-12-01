@@ -221,7 +221,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         // make sure the player is a player (not an observer) and that it is their turn
         UserConnection.Role playerRole = userConnection.role();
         ChessGame.TeamColor teamTurn = chessGame.getTeamTurn();
-        System.out.println("In wsHandler, teamTurn = " + teamTurn);
+
         if (playerRole==UserConnection.Role.OBSERVER) {
             throw new UnauthorizedException("An observer cannot move a piece.");
         }
@@ -251,7 +251,31 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
             sendLoadGame(clientConnection, moveCommand.getGameID());
         }
 
-        // if move resulted in a check, stalemate, or checkmate, send a notification
+        // TODO: if move resulted in a check, stalemate, or checkmate, send a notification
+        ChessGame.TeamColor oppositeTeamTurn = (chessGame.getTeamTurn()==ChessGame.TeamColor.WHITE?ChessGame.TeamColor.BLACK:ChessGame.TeamColor.WHITE);
+        String checkStatusMessage = null;
+        if (chessGame.isInCheckmate(teamTurn)) {
+            checkStatusMessage = teamTurn + " is in Checkmate.";
+        }
+        else if (chessGame.isInCheckmate(oppositeTeamTurn)) {
+            checkStatusMessage = oppositeTeamTurn + " is in Checkmate.";
+        }
+        else if (chessGame.isInStalemate(teamTurn)) {
+            checkStatusMessage = teamTurn + " is in stalemate.";
+        }
+        else if (chessGame.isInStalemate(oppositeTeamTurn)) {
+            checkStatusMessage = oppositeTeamTurn + " is in stalemate.";
+        }
+        else if (chessGame.isInCheck(teamTurn)) {
+            checkStatusMessage = teamTurn + " is in check.";
+        }
+        else if (chessGame.isInCheck(oppositeTeamTurn)) {
+            checkStatusMessage = oppositeTeamTurn + " is in check.";
+        }
+        if (checkStatusMessage!=null) {
+            ServerMessage checkStatusNotification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, checkStatusMessage);
+            userConnections.broadcast(moveCommand.getGameID(), List.of(), checkStatusNotification);
+        }
 
     }
 
