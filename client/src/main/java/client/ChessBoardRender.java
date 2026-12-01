@@ -159,14 +159,14 @@ public class ChessBoardRender {
         }
     }
 
-    public void printColorRow(String colorRow) {
-        printEmptySpace(colorRow);
+    public void printColorRow(String rowColor) {
+        printEmptySpace(rowColor);
         List<String> list = List.of("a", "b", "c", "d", "e", "f", "g", "h");
         for (String i : list) {
-            outstream.print(colorRow + SET_TEXT_COLOR_DARK_GREY + SET_TEXT_BOLD + " " + i + " ");
+            outstream.print(rowColor + SET_TEXT_COLOR_DARK_GREY + SET_TEXT_BOLD + " " + i + " ");
             resetColors();
         }
-        printEmptySpace(colorRow);
+        printEmptySpace(rowColor);
         outstream.print("\n");
     }
 

@@ -287,7 +287,10 @@ public class ChessClient implements ServerMessageObserver {
 
     public ChessPosition parseTwoLetterStringCommands(String positions) {
         int row = Character.getNumericValue(positions.charAt(1));
-        int column = 9-(positions.charAt(0) - 'a' + 1);
+        int column = (positions.charAt(0) - 'a' + 1);;
+        if (color==ChessGame.TeamColor.WHITE) {
+            column = 9-column;
+        }
         return new ChessPosition(row, column);
     }
 
