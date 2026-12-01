@@ -1,5 +1,6 @@
 package client;
 
+import chess.ChessMove;
 import exceptions.*;
 import model.AuthData;
 import model.results.*;
@@ -67,6 +68,15 @@ public class ServerFacade {
     public void resignGame(String authToken, int gameId) throws UnauthorizedException {
         if (wsHandler!= null) {
             wsHandler.sendResignRequest(authToken, gameId);
+        }
+        else {
+            throw new UnauthorizedException("User tried to resign from a game that they were not playing");
+        }
+    }
+
+    public void movePiece(String authToken, int gameId, ChessMove move) throws UnauthorizedException {
+        if (wsHandler!= null) {
+            wsHandler.sendMoveRequest(authToken, gameId, move);
         }
         else {
             throw new UnauthorizedException("User tried to resign from a game that they were not playing");

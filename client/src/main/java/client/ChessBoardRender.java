@@ -18,14 +18,15 @@ public class ChessBoardRender {
     String color;
     PrintStream outstream;
     String gameName;
+    String victor;
 
 
-    public ChessBoardRender(PrintStream printOutStream, ChessBoard gameBoard, String persp, String name) {
+    public ChessBoardRender(PrintStream printOutStream, ChessBoard gameBoard, String persp, String name, String winner) {
         this.outstream = printOutStream;
         this.board = gameBoard;
         this.color = persp;
         this.gameName = name;
-
+        this.victor = winner;
     }
 
     public static final Map<ChessPiece.PieceType, String> WHITE_PIECE_SHAPES = Map.of(
@@ -69,6 +70,12 @@ public class ChessBoardRender {
     }
 
     public void printHeading() {
+        if (victor!=null) {
+            outstream.println(SET_TEXT_COLOR_BLUE + SET_TEXT_BOLD +
+                    "This game is over! The winner was "
+                    + SET_TEXT_COLOR_RED + victor);
+        }
+        resetColors();
         outstream.print(SET_TEXT_BOLD + SET_TEXT_COLOR_WHITE);
         outstream.print(gameName.toUpperCase());
         outstream.print(RESET_TEXT_BOLD_FAINT + "\n");

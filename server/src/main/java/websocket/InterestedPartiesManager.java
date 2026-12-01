@@ -39,6 +39,10 @@ public class InterestedPartiesManager {
         return null;
     }
 
+    public List<UserConnection> getConnectionsForGame(int gameId) {
+        return connections.get(gameId);
+    }
+
     public void broadcast(Integer gameID, List<UserConnection> excludeConnections, ServerMessage notification) throws IOException {
         List<UserConnection> interestedParties = connections.get(gameID);
         for (UserConnection userConnection : interestedParties) {

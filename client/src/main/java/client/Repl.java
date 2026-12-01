@@ -40,7 +40,7 @@ public class Repl {
         switch (command) {
             case "redraw": client.printChessBoard();; break;
             case "highlight": client.printChessBoardHighlighted(words[1]); break;
-            case "move": outStream.println("make move: " + words[1]); break;
+            case "move": client.movePiece(words[1]); break;
             case "leave": client.leave(); break;
             case "resign": client.resign(); break;
             case "help": client.help(); break;
@@ -76,7 +76,7 @@ public class Repl {
     public void printTitle() {
         ChessBoard board = new ChessBoard();
         board.resetBoard();
-        ChessBoardRender renderer = new ChessBoardRender(System.out, board, "BLACK", "Chess Board");
+        ChessBoardRender renderer = new ChessBoardRender(System.out, board, "BLACK", "Chess Board", null);
         renderer.printBoardFromBlackPerspective(null);
         outStream.println(SET_TEXT_BOLD + SET_TEXT_COLOR_BLUE + "   " + WHITE_KING +
                 SET_TEXT_COLOR_WHITE + "Welcome to Chess!"

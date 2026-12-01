@@ -1,5 +1,6 @@
 package client;
 
+import chess.ChessMove;
 import com.google.gson.Gson;
 import jakarta.websocket.*;
 import websocket.commands.UserGameCommand;
@@ -73,6 +74,14 @@ public class WebSocketFacade extends Endpoint {
     public void sendResignRequest(String authToken, int gameId) {
         UserGameCommand resignCommand = new UserGameCommand(UserGameCommand.CommandType.RESIGN, authToken, gameId);
         sendRequest(resignCommand);
+    }
+
+    public void sendMoveRequest(String authToken, int gameId, ChessMove move) {
+        UserGameCommand moveCommand = new UserGameCommand(
+                UserGameCommand.CommandType.MAKE_MOVE,
+                authToken, gameId, move
+        );
+        sendRequest(moveCommand);
     }
 
 

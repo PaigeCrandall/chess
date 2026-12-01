@@ -9,9 +9,7 @@ import model.GameData;
 import model.results.ListGamesResult;
 import websocket.messages.ServerMessage;
 
-import java.io.OutputStream;
 import java.io.PrintStream;
-import java.lang.reflect.Array;
 import java.net.ConnectException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -263,13 +261,8 @@ public class ChessClient implements ServerMessageObserver {
     }
 
     public void printChessBoard() {
-        if (currentGame.winner()!=null) {
-            outStream.print(SET_TEXT_COLOR_BLUE + SET_TEXT_BOLD +
-                    "This game is over! The winner was "
-                    + SET_TEXT_COLOR_RED + currentGame.winner());
-        }
         resetColors();
-        ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(), "Chess Board");
+        ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(), "Chess Board", currentGame.winner());
         renderer.renderBoard();
     }
 
@@ -280,7 +273,7 @@ public class ChessClient implements ServerMessageObserver {
             outStream.println(SET_TEXT_COLOR_LIGHT_GREY + "There is no piece to move at " + strPos);
         }
         else {
-            ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(), "Chess Board");
+            ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(), "Chess Board", currentGame.winner());
             Collection<ChessMove> movesToHighlight = currentGame.game().validMoves(position);
             Collection<ChessPosition> squaresToHighlight = new ArrayList<>();
             squaresToHighlight.add(position);
@@ -375,16 +368,6 @@ public class ChessClient implements ServerMessageObserver {
         resetColors();
     }
 
-    public void markGameDone(String winner) {
-        currentGame = new GameData(
-                currentGame.gameID(),
-                currentGame.whiteUsername(),
-                currentGame.blackUsername(),
-                currentGame.gameName(),
-                currentGame.game()
-        );
-    }
-
     public void resign() {
         Scanner scanner = new Scanner(System.in);
         if (!userIsPlayer()) {
@@ -408,6 +391,9 @@ public class ChessClient implements ServerMessageObserver {
                 outStream.println(SET_TEXT_COLOR_RED + "Error: You cannot resign from this game.");
             }
         }
+        else {
+            outStream.println("Not resigning.");
+        }
     }
 
     public void leave() {
@@ -420,6 +406,18 @@ public class ChessClient implements ServerMessageObserver {
             outStream.println(SET_TEXT_COLOR_LIGHT_GREY + "You have left the game.");
         }
         catch(UnauthorizedException e) {
+            outStream.println(SET_TEXT_COLOR_RED + "You cannot leave a game that you have not joined.");
+        }
+    }
+
+    public void movePiece(String strMv) {
+        ChessPosition start = parseTwoLetterStringCommands(strMv.substring(0, 2));
+        ChessPosition finish = parseTwoLetterStringCommands(strMv.substring(2));
+        ChessMove move = new ChessMove(start, finish);
+        try {
+            facade.movePiece(auth.authToken(), currentGame.gameID(), move);
+        }
+        catch (UnauthorizedException e) {
             outStream.println(SET_TEXT_COLOR_RED + "You cannot leave a game that you have not joined.");
         }
     }

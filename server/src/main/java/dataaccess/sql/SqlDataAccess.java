@@ -75,19 +75,19 @@ public class SqlDataAccess implements DataAccess {
     public void updateGame(GameData game) throws DataAccessException {
         var serializer = new Gson();
         var statement = "UPDATE games SET whiteUsername = ?, blackUsername = ?," +
-                "gameName = ?, game = ? WHERE gameID = ?;";
+                "gameName = ?, game = ?, winner = ? WHERE gameID = ?;";
         updateDatabase(statement, game.whiteUsername(), game.blackUsername(),
-                game.gameName(), serializer.toJson(game.game()), game.gameID());
+                game.gameName(), serializer.toJson(game.game()), game.winner(), game.gameID());
     }
 
-    public GameData getGame(Integer gameId)  throws DataAccessException {
+    public GameData getGame(Integer gameId) throws DataAccessException {
         var statement = "SELECT * FROM games WHERE gameID='" + gameId + "';";
         return (GameData) readFromDatabase(statement, "GameData");
     }
 
     public ArrayList<GameData> getAllGames() throws DataAccessException {
         ArrayList<GameData> gamesList = new ArrayList<>();
-        var statement = "SELECT gameID, whiteUsername, blackUsername, gameName, game FROM games;";
+        var statement = "SELECT * FROM games;";
         try (Connection conn = DatabaseManager.getConnection()) {
             try (PreparedStatement ps = conn.prepareStatement(statement)) {
                 try (ResultSet rs = ps.executeQuery()) {
@@ -159,7 +159,8 @@ public class SqlDataAccess implements DataAccess {
                                     rs.getString("whiteUsername"),
                                     rs.getString("blackUsername"),
                                     rs.getString("gameName"),
-                                    new GameSerializer().deserializeGame(rs.getString("game"))
+                                    new GameSerializer().deserializeGame(rs.getString("game")),
+                                    rs.getString("winner")
                             );
                         }
                     }
@@ -197,6 +198,7 @@ public class SqlDataAccess implements DataAccess {
               `blackUsername` varchar(256),
               `gameName` varchar(256) NOT NULL,
               `game` TEXT,
+              `winner` varchar(256),
               PRIMARY KEY (`gameID`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
             """
