@@ -191,26 +191,24 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         );
     }
 
-    public String createStringRepresentationOfMove(ChessMove move) {
+    public String createStringRepresentationOfMove(ChessMove move, ChessGame.TeamColor color) {
         ChessPosition start = move.getStartPosition();
         ChessPosition end = move.getEndPosition();
         int startRow = start.getRow();
         String startColumn = String.valueOf((char) ('h' - start.getColumn() + 1));
         String endColumn = String.valueOf((char) ('h' - end.getColumn() + 1));
+        if (color==ChessGame.TeamColor.BLACK) {
+            startColumn = String.valueOf((char) ('a' + start.getColumn() - 1));
+            endColumn = String.valueOf((char) ('a' + end.getColumn() - 1));
+        }
         int endRow = end.getRow();
-        return startColumn + startRow + endColumn + endRow;
+        return "from " + startColumn + startRow + " to " + endColumn + endRow;
     }
 
     public void movePiece(UserGameCommand moveCommand, Session session)  throws Exception {
         // make sure the game exists and the player has a valid auth token
         checkUserPermissions(moveCommand);
-
         UserConnection userConnection = userConnections.getConnection(moveCommand.getGameID(), dataAccess.getAuthData(moveCommand.getAuthToken()).username());
-
-        // check if they are an observer or a player
-        if (userConnection.role()== UserConnection.Role.OBSERVER) {
-            throw new UnauthorizedException("Player cannot move a piece.");
-        }
 
         // get the game we're working on
         ChessMove move = moveCommand.getMove();
@@ -218,31 +216,33 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         if (gameData.winner()!=null) {
             throw new UnauthorizedException("The game is already over. You cannot move a piece.");
         }
-        ChessGame myGame = gameData.game();
-        if ((userConnection.role()==UserConnection.Role.WHITE_PLAYER&&myGame.getTeamTurn()!=ChessGame.TeamColor.WHITE) ||
-                (userConnection.role()==UserConnection.Role.BLACK_PLAYER&&myGame.getTeamTurn()!=ChessGame.TeamColor.BLACK)) {
-            throw new UnauthorizedException("It is not your turn to move a piece");
+        ChessGame chessGame = gameData.game();
+
+        // make sure the player is a player (not an observer) and that it is their turn
+        UserConnection.Role playerRole = userConnection.role();
+        ChessGame.TeamColor teamTurn = chessGame.getTeamTurn();
+        System.out.println("In wsHandler, teamTurn = " + teamTurn);
+        if (playerRole==UserConnection.Role.OBSERVER) {
+            throw new UnauthorizedException("An observer cannot move a piece.");
         }
-        // TODO: only white can move? (error in movePiece)
-        // also pieces can move places that aren't allowed! (error in movePiece)
-        // also board isn't printed right for black vs white (2)
-        // also, add functionality for sending the client error messages (last)
-        // also can make move even without a piece being there (error in movePiece)
-        // also white can move black pieces (error in movePiece)
+        else if ((playerRole==UserConnection.Role.WHITE_PLAYER&&teamTurn!=ChessGame.TeamColor.WHITE)||
+                playerRole==UserConnection.Role.BLACK_PLAYER&&teamTurn!=ChessGame.TeamColor.BLACK) {
+                throw new UnauthorizedException("It is not your turn to move a piece");
+        }
 
         // move the piece
-        myGame.movePiece(move);
+        chessGame.makeMove(move);
         dataAccess.updateGame(new GameData(
                 gameData.gameID(),
                 gameData.whiteUsername(),
                 gameData.blackUsername(),
                 gameData.gameName(),
-                myGame
+                chessGame
         ));
 
         // send a notification to other clients that a move was made
         List<UserConnection> excludeSender = List.of(userConnection);
-        String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(move);
+        String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(move, teamTurn);
         ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
         userConnections.broadcast(moveCommand.getGameID(), excludeSender, notification);
 
