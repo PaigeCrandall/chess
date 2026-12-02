@@ -391,6 +391,14 @@ public class ChessClient implements ServerMessageObserver {
         if (y_n.equals("y")) {
             try {
                 facade.resignGame(auth.authToken(), currentGame.gameID());
+                currentGame = new GameData(
+                        currentGame.gameID(),
+                        currentGame.whiteUsername(),
+                        currentGame.blackUsername(),
+                        currentGame.gameName(),
+                        currentGame.game(),
+                        (color==ChessGame.TeamColor.WHITE)?currentGame.blackUsername():currentGame.whiteUsername()
+                );
             }
             catch (UnauthorizedException e) {
                 outStream.println(SET_TEXT_COLOR_RED + "Error: You cannot resign from this game.");

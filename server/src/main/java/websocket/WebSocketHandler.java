@@ -62,10 +62,10 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
     public void handleBrokenConnection(UserGameCommand userCommand, Session session) {
         System.out.println("Error: Client disconnected unexpectedly.");
         try {
-            UserConnection userConnection = userConnections.getConnection(userCommand.getGameID(), "Username");
+            UserConnection userConnection = userConnections.getConnection(userCommand.getGameID(), userCommand.getAuthToken());
             userConnections.remove(userCommand.getGameID(), userConnection);
         } catch(DataAccessException e) {
-            System.out.println("Error: The user connection could not be found.");
+            System.out.println("The user connection could not be found.");
         } finally {
             if (session.isOpen()) {
                 session.close();
@@ -92,7 +92,8 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
 
     public void sendLoadGame(UserConnection userToSendTo, int gameID) throws DataAccessException, IOException {
         GameData game = dataAccess.getGame(gameID);
-        ServerMessage loadGame = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, new Gson().toJson(game));
+        String jsonGame = new Gson().toJson(game);
+        ServerMessage loadGame = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, jsonGame);
         userToSendTo.send(loadGame);
     }
 
@@ -119,10 +120,18 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
             UserConnection userConnection = formatUserConnection(command, session);
 
             // send notification to all the other players and observers
-            List<UserConnection> excludeSender = List.of(userConnection);
-            String message = userConnection.username() + " has joined the game as a " + userConnection.role().name().toLowerCase();
+            String message = userConnection.username() + " has joined the game as ";
+            if (userConnection.role()==UserConnection.Role.BLACK_PLAYER) {
+                message += "black";
+            }
+            else if (userConnection.role()==UserConnection.Role.WHITE_PLAYER) {
+                message += "white";
+            }
+            else if (userConnection.role()==UserConnection.Role.OBSERVER) {
+                message += "an observer";
+            }
             ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-            userConnections.broadcast(command.getGameID(), excludeSender, notification);
+            userConnections.broadcast(command.getGameID(), userConnection, notification);
 
             // send load game to the player
             sendLoadGame(userConnection, command.getGameID());
@@ -135,18 +144,17 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
     public void removeUserFromGame(UserGameCommand command, Session session) throws IOException {
         try {
             checkUserPermissions(command);
-            if (!userConnections.contains(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username())) {
+            if (!userConnections.contains(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).authToken())) {
                 throw new UnauthorizedException("The user is not in the game, so they cannot be removed from it.");
             }
 
             // get the user's connection
-            UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
+            UserConnection userConnection = userConnections.getConnection(command.getGameID(), command.getAuthToken());
 
             // send notification to all the other players and observers
-            List<UserConnection> excludeSender = List.of(userConnection);
             String message = userConnection.username() + " has left the game.";
             ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-            userConnections.broadcast(command.getGameID(), excludeSender, notification);
+            userConnections.broadcast(command.getGameID(), userConnection, notification);
 
             // remove player from the game
             if (!userConnection.role().equals(UserConnection.Role.OBSERVER)) {
@@ -191,27 +199,35 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
     public void resignPlayer(UserGameCommand command, Session session) throws IOException {
         try {
             checkUserPermissions(command);
+            UserConnection userConnection = userConnections.getConnection(command.getGameID(), command.getAuthToken());
+            GameData gameToLoose = dataAccess.getGame(command.getGameID());
+
+            // make sure the game is not over
+            if (gameToLoose.winner() != null) {
+                sendError(session, "Error: The game is already over. You cannot move a piece.");
+                return;
+            }
+            // make sure the player is a player (not an observer)
+            if (userConnection.role()==UserConnection.Role.OBSERVER) {
+                sendError(session, "Error: An observer cannot resign.");
+                return;
+            }
 
             // update the game to mark it as finished and mark the winner as the player who did not resign
-            UserConnection userConnection = userConnections.getConnection(command.getGameID(), dataAccess.getAuthData(command.getAuthToken()).username());
-
-            GameData gameToLoose = dataAccess.getGame(command.getGameID());
             GameData newGame = getUpdatedGameAfterResign(gameToLoose, userConnection);
             dataAccess.updateGame(newGame);
-            System.out.println("Game to loose: " + gameToLoose);
-            System.out.println("New game: " + newGame);
-            System.out.println("Database game: " + dataAccess.getGame(command.getGameID()));
-
-            // send a load game to all the players
-            for (UserConnection clientConnection : userConnections.getConnectionsForGame(command.getGameID())) {
-                sendLoadGame(clientConnection, command.getGameID());
-            }
 
             // send notification to all the players
             String message = (userConnection.username() + " has resigned! " +
                     (newGame.winner() != null ? newGame.winner() : "The Little Man Who Wasn't There") + " has won the game!");
             ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-            userConnections.broadcast(command.getGameID(), List.of(), notification);
+            userConnections.broadcast(command.getGameID(), null, notification);
+
+            // send a load game to all the players
+//            String jsonGame = new Gson().toJson(dataAccess.getGame(command.getGameID()));
+//            ServerMessage loadGame = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, jsonGame);
+//            userConnections.broadcast(command.getGameID(), null, loadGame);
+
         } catch (DataAccessException | UnauthorizedException e) {
             sendError(session, e.getMessage());
         }
@@ -222,7 +238,6 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         if (userConnection.role()==UserConnection.Role.BLACK_PLAYER) {
             winner = gameToLoose.whiteUsername();
         }
-        System.out.println("Winner: " + winner);
         return new GameData(
                 gameToLoose.gameID(),
                 gameToLoose.whiteUsername(),
@@ -233,7 +248,7 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         );
     }
 
-    public String createStringRepresentationOfMove(ChessMove move, ChessGame.TeamColor color) {
+    public String createStringRepresentationOfMove(ChessMove move) {
         ChessPosition start = move.getStartPosition();
         ChessPosition end = move.getEndPosition();
         int startRow = start.getRow();
@@ -247,14 +262,14 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         try {
             // make sure the game exists and the player has a valid auth token
             checkUserPermissions(moveCommand);
-            UserConnection userConnection = userConnections.getConnection(moveCommand.getGameID(), dataAccess.getAuthData(moveCommand.getAuthToken()).username());
+            UserConnection userConnection = userConnections.getConnection(moveCommand.getGameID(), moveCommand.getAuthToken());
             // get the game we're working on
             GameData gameData = dataAccess.getGame(moveCommand.getGameID());
             ChessGame chessGame = gameData.game();
 
             // make sure the game is not over
             if (gameData.winner() != null) {
-                sendError(session, "Error: The game is already over; you cannot move a piece.");
+                sendError(session, "Error: The game is already over. You cannot move a piece.");
                 return;
             }
             // make sure the player is a player (not an observer)
@@ -280,16 +295,15 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
                     chessGame
             ));
 
-            // send a notification to other clients that a move was made
-            List<UserConnection> excludeSender = List.of(userConnection);
-            String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(moveCommand.getMove(), chessGame.getTeamTurn());
-            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
-            userConnections.broadcast(moveCommand.getGameID(), excludeSender, notification);
-
             // send a load game to all clients
-            for (UserConnection clientConnection : userConnections.getConnectionsForGame(moveCommand.getGameID())) {
-                sendLoadGame(clientConnection, moveCommand.getGameID());
-            }
+            String jsonGame = new Gson().toJson(dataAccess.getGame(moveCommand.getGameID()));
+            ServerMessage loadGame = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, jsonGame);
+            userConnections.broadcast(moveCommand.getGameID(), null, loadGame);
+
+            // send a notification to other clients that a move was made
+            String message = userConnection.username() + " has moved " + createStringRepresentationOfMove(moveCommand.getMove());
+            ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
+            userConnections.broadcast(moveCommand.getGameID(), userConnection, notification);
 
             // If move resulted in a check, stalemate, or checkmate, send a notification
             notifyAboutChecks(moveCommand.getGameID(), chessGame);
@@ -304,26 +318,26 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
         ChessGame.TeamColor oppositeTeamTurn = (chessGame.getTeamTurn()==ChessGame.TeamColor.WHITE?ChessGame.TeamColor.BLACK:ChessGame.TeamColor.WHITE);
         String checkStatusMessage = null;
         if (chessGame.isInCheckmate(teamTurn)) {
-            checkStatusMessage = teamTurn + " is in Checkmate.";
+            checkStatusMessage = teamTurn.name().toLowerCase() + " is in Checkmate.";
         }
         else if (chessGame.isInCheckmate(oppositeTeamTurn)) {
-            checkStatusMessage = oppositeTeamTurn + " is in Checkmate.";
+            checkStatusMessage = oppositeTeamTurn.name().toLowerCase() + " is in Checkmate.";
         }
         else if (chessGame.isInStalemate(teamTurn)) {
-            checkStatusMessage = teamTurn + " is in stalemate.";
+            checkStatusMessage = teamTurn.name().toLowerCase() + " is in stalemate.";
         }
         else if (chessGame.isInStalemate(oppositeTeamTurn)) {
-            checkStatusMessage = oppositeTeamTurn + " is in stalemate.";
+            checkStatusMessage = oppositeTeamTurn.name().toLowerCase() + " is in stalemate.";
         }
         else if (chessGame.isInCheck(teamTurn)) {
-            checkStatusMessage = teamTurn + " is in check.";
+            checkStatusMessage = teamTurn.name().toLowerCase() + " is in check.";
         }
         else if (chessGame.isInCheck(oppositeTeamTurn)) {
-            checkStatusMessage = oppositeTeamTurn + " is in check.";
+            checkStatusMessage = oppositeTeamTurn.name().toLowerCase() + " is in check.";
         }
         if (checkStatusMessage!=null) {
             ServerMessage checkStatusNotification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, checkStatusMessage);
-            userConnections.broadcast(gameID, List.of(), checkStatusNotification);
+            userConnections.broadcast(gameID, null, checkStatusNotification);
         }
     }
 

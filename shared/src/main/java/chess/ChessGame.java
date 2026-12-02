@@ -147,7 +147,7 @@ public class ChessGame {
 
         // case 1: it is not this team's turn
         if (board.getPiece(start).getTeamColor()!=team) {
-            throw new InvalidMoveException("Error: it is " + team.name().toLowerCase() + "'s turn to move'.");
+            throw new InvalidMoveException("Error: it is " + team.name().toLowerCase() + "'s turn to move.");
         }
 
         // case 2: it is not in the list of valid moves
