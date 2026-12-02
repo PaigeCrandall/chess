@@ -278,7 +278,8 @@ public class ChessClient implements ServerMessageObserver {
             outStream.println(SET_TEXT_COLOR_LIGHT_GREY + "There is no piece to move at " + strPos);
         }
         else {
-            ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(), "Chess Board", currentGame.winner());
+            ChessBoardRender renderer = new ChessBoardRender(outStream, currentGame.game().getBoard(), color.name(),
+                    "Chess Board", currentGame.winner());
             Collection<ChessMove> movesToHighlight = currentGame.game().validMoves(position);
             Collection<ChessPosition> squaresToHighlight = new ArrayList<>();
             squaresToHighlight.add(position);

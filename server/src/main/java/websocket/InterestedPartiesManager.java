@@ -36,36 +36,14 @@ public class InterestedPartiesManager {
         }
     }
 
-    public void broadcast(Integer gameID, UserConnection excludeSender, ServerMessage notification) throws IOException {
+    public void broadcast(Integer gameID, UserConnection excludeSender, ServerMessage notification)
+            throws IOException {
         Map<String, UserConnection> interestedParties = connections.get(gameID);
-//        System.out.println("Sending: " + notification.getServerMessageType() + ": " + notification.getServerMessage());
-//        System.out.println("Excluded sender: " + (excludeSender!=null?excludeSender.username():"none"));
-//        for (UserConnection userConnection : interestedParties.values()) {
-//            System.out.println(userConnection.username());
-//        }
-//        for (UserConnection userConnection : interestedParties.values()) {
-//            if (userConnection.session().isOpen()) {
-//                if (excludeSender==null) {
-//                    System.out.println(userConnection.username() + " should receive the message");
-//                }
-//                else {
-//                    if (excludeSender.authToken().equals(userConnection.authToken())) {
-//                        System.out.println(userConnection.username() + " should NOT receive the message");
-//                    }
-//                    else {
-//                        System.out.println(userConnection.username() + " should receive the message");
-//                    }
-//                }
-//                if (excludeSender==null||!excludeSender.equals(userConnection)) {
-//                    System.out.println(userConnection.username() + " is receiving a " + notification.getServerMessageType() + " message: " + notification.getServerMessage());
-//                }
-//            }
-//        }
-//        System.out.println();
         for (UserConnection userConnection : interestedParties.values()) {
             if (userConnection.session().isOpen()) {
                 if (excludeSender==null||!excludeSender.equals(userConnection)) {
-                    userConnection.session().getRemote().sendString(new Gson().toJson(notification, ServerMessage.class));
+                    userConnection.session().getRemote()
+                            .sendString(new Gson().toJson(notification, ServerMessage.class));
                 }
             }
         }

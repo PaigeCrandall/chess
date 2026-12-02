@@ -69,7 +69,14 @@ public class GameService {
         else {
             playerBlack = username;
         }
-        GameData updatedGame = new GameData(gameToJoin.gameID(), playerWhite, playerBlack, gameToJoin.gameName(), new ChessGame(), gameToJoin.winner());
+        GameData updatedGame = new GameData(
+                gameToJoin.gameID(),
+                playerWhite,
+                playerBlack,
+                gameToJoin.gameName(),
+                new ChessGame(),
+                gameToJoin.winner()
+        );
         dataAccess.updateGame(updatedGame);
     }
 

@@ -4,7 +4,6 @@ import chess.ChessMove;
 import com.google.gson.Gson;
 import jakarta.websocket.*;
 import websocket.commands.UserGameCommand;
-import websocket.messages.Notification;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
@@ -39,16 +38,6 @@ public class WebSocketFacade extends Endpoint {
 
     @Override
     public void onOpen(Session session, EndpointConfig endpointConfig) {
-    }
-
-    // here would be methods for connect, resign, leave, move
-    public void sendHello(String greeting) {
-        try {
-            this.session.getBasicRemote().sendText(greeting);
-        }
-        catch (Exception e) {
-            System.out.println("error in sending greeting");
-        }
     }
 
     public void sendRequest(UserGameCommand command) {

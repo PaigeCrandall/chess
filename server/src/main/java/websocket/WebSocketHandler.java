@@ -222,11 +222,6 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
             ServerMessage notification = new ServerMessage(ServerMessage.ServerMessageType.NOTIFICATION, message);
             userConnections.broadcast(command.getGameID(), null, notification);
 
-            // send a load game to all the players
-//            String jsonGame = new Gson().toJson(dataAccess.getGame(command.getGameID()));
-//            ServerMessage loadGame = new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, jsonGame);
-//            userConnections.broadcast(command.getGameID(), null, loadGame);
-
         } catch (DataAccessException | UnauthorizedException e) {
             sendError(session, e.getMessage());
         }
@@ -314,7 +309,8 @@ public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, Ws
 
     private void notifyAboutChecks(int gameID, ChessGame chessGame) throws IOException {
         ChessGame.TeamColor teamTurn = chessGame.getTeamTurn();
-        ChessGame.TeamColor oppositeTeamTurn = (chessGame.getTeamTurn()==ChessGame.TeamColor.WHITE?ChessGame.TeamColor.BLACK:ChessGame.TeamColor.WHITE);
+        ChessGame.TeamColor oppositeTeamTurn = (chessGame.getTeamTurn()==ChessGame.TeamColor.WHITE ?
+                ChessGame.TeamColor.BLACK:ChessGame.TeamColor.WHITE);
         String checkStatusMessage = null;
         if (chessGame.isInCheckmate(teamTurn)) {
             checkStatusMessage = teamTurn.name().toLowerCase() + " is in Checkmate.";
