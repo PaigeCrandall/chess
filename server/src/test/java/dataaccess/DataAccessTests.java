@@ -4,7 +4,7 @@ import chess.*;
 import dataaccess.sql.DatabaseManager;
 import dataaccess.sql.SqlDataAccess;
 import exceptions.DataAccessException;
-import exceptions.InvalidMoveException;
+import chess.InvalidMoveException;
 import model.*;
 import org.junit.jupiter.api.*;
 

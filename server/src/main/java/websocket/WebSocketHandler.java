@@ -12,7 +12,6 @@ import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
-import java.util.*;
 
 public class WebSocketHandler  implements WsConnectHandler, WsMessageHandler, WsCloseHandler {
     private final InterestedPartiesManager userConnections = new InterestedPartiesManager();
